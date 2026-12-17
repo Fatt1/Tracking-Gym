@@ -150,6 +150,22 @@ export function WorkoutPage({
     });
   }, [todayLogs, workout.exerciseOrder]);
 
+  const remainingByGroup = useMemo(() => {
+    const counts = new Map<string, { remaining: number; total: number }>();
+    for (const item of workoutExercises) {
+      const matched = exercises.find((e) => e.id === item.exerciseId);
+      const group = matched?.muscleGroup ?? 'Khác';
+      const entry = counts.get(group) ?? { remaining: 0, total: 0 };
+      entry.total += 1;
+      const status = workout.exerciseStatuses?.[item.exerciseId] ?? 'pending';
+      if (status === 'pending') {
+        entry.remaining += 1;
+      }
+      counts.set(group, entry);
+    }
+    return Array.from(counts.entries());
+  }, [workoutExercises, exercises, workout.exerciseStatuses]);
+
   const handleSelectExercise = async (ex: Exercise) => {
     const activeProfiles = profiles.filter(
       (p) => (workout.memberStatus[p.id] ?? 'workout') === 'workout'
@@ -353,6 +369,23 @@ export function WorkoutPage({
             );
           })}
         </div>
+
+        {remainingByGroup.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
+            {remainingByGroup.map(([group, { remaining }]) => (
+              <span
+                key={group}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                  remaining > 0
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {remaining > 0 ? `${group}: còn ${remaining} bài` : `${group}: xong ✓`}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <ExerciseCombobox

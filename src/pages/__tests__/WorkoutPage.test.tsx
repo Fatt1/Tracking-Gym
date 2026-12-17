@@ -203,4 +203,29 @@ describe('WorkoutPage', () => {
       })
     );
   });
+
+  it('shows remaining exercise count per muscle group', () => {
+    const partialWorkout: WorkoutDay = {
+      ...workout,
+      exerciseStatuses: { ex1: 'pending', ex2: 'done' },
+    };
+
+    render(
+      <WorkoutPage
+        selectedDate="2026-12-17"
+        onChangeDate={vi.fn()}
+        profiles={profiles}
+        exercises={exercises}
+        workout={partialWorkout}
+        allLogs={logs}
+        onSaveWorkout={vi.fn()}
+        onUpsertLog={vi.fn()}
+        onRemoveExerciseFromWorkout={vi.fn()}
+        onQuickCreateExercise={vi.fn()}
+      />
+    );
+
+    // ex1 is pending (Ngực), ex2 is done (Ngực) -> 1 remaining for Ngực
+    expect(screen.getByText(/Ngực: còn 1 bài/i)).toBeInTheDocument();
+  });
 });
