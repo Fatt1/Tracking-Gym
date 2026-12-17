@@ -87,10 +87,13 @@ export async function deleteExerciseLogsForWorkoutExercise(
   exerciseId: string,
   profileIds: string[]
 ): Promise<void> {
-  if (!db) return;
+  const firestore = db;
+  if (!firestore) return;
   await Promise.all(
     profileIds.map((profileId) =>
-      deleteDoc(doc(db, 'exerciseLogs', buildExerciseLogId(workoutDate, exerciseId, profileId)))
+      deleteDoc(
+        doc(firestore, 'exerciseLogs', buildExerciseLogId(workoutDate, exerciseId, profileId))
+      )
     )
   );
 }
