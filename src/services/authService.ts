@@ -32,7 +32,7 @@ export async function loginWithCredentials(
   try {
     await signInWithEmailAndPassword(auth, email, password);
   } catch (err) {
-    const code = (err as { code?: string })?.code;
+    const code = (err as { code?: string })?.code ?? 'unknown';
     const isMissingUser =
       code === 'auth/user-not-found' || code === 'auth/invalid-credential';
 
@@ -41,17 +41,41 @@ export async function loginWithCredentials(
       normalizedUser === DEFAULT_USERNAME &&
       password === DEFAULT_PASSWORD
     ) {
-      await createUserWithEmailAndPassword(auth, email, password);
-      return;
+      try {
+        await createUserWithEmailAndPassword(auth, email, password);
+        return;
+      } catch (createErr) {
+        const createCode = (createErr as { code?: string })?.code ?? 'unknown';
+        if (
+          createCode === 'auth/operation-not-allowed' ||
+          createCode === 'auth/configuration-not-found'
+        ) {
+          throw new Error(
+            'Chưa bật Email/Password Sign-in trong Firebase Console (Authentication → Sign-in method → Email/Password).'
+          );
+        }
+        throw new Error(`Không thể tạo tài khoản mặc định (${createCode}).`);
+      }
     }
 
-    if (code === 'auth/operation-not-allowed') {
+    if (
+      code === 'auth/operation-not-allowed' ||
+      code === 'auth/configuration-not-found'
+    ) {
       throw new Error(
-        'Chưa bật Email/Password Sign-in trong Firebase Console (Authentication → Sign-in method).'
+        'Chưa bật Email/Password Sign-in trong Firebase Console (Authentication → Sign-in method → Email/Password).'
       );
     }
 
-    throw new Error('Sai tài khoản hoặc mật khẩu.');
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
+      throw new Error('Sai tài khoản hoặc mật khẩu.');
+    }
+
+    throw new Error(`Lỗi đăng nhập Firebase (${code}).`);
   }
 }
 
