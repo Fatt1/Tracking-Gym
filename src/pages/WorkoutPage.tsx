@@ -93,13 +93,24 @@ export function WorkoutPage({
   }, [todayLogs]);
 
   const handleSelectExercise = async (ex: Exercise) => {
-    // Ensure workout day is persisted
-    await onSaveWorkout({ ...workout, updatedAt: Date.now() });
-
     const activeProfiles = profiles.filter(
       (p) => (workout.memberStatus[p.id] ?? 'workout') === 'workout'
     );
-    const targetProfiles = activeProfiles.length > 0 ? activeProfiles : profiles;
+    const allWereResting = activeProfiles.length === 0;
+    const targetProfiles = allWereResting ? profiles : activeProfiles;
+
+    const nextMemberStatus = { ...workout.memberStatus };
+    if (allWereResting) {
+      profiles.forEach((p) => {
+        nextMemberStatus[p.id] = 'workout';
+      });
+    }
+
+    await onSaveWorkout({
+      ...workout,
+      memberStatus: nextMemberStatus,
+      updatedAt: Date.now(),
+    });
 
     for (const p of targetProfiles) {
       const alreadyExists = todayLogs.some(

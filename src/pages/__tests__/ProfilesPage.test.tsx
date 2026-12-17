@@ -49,4 +49,27 @@ describe('ProfilesPage', () => {
       })
     );
   });
+
+  it('does not save invalid <= 0 weight and preserves unsaved input on snapshot update', () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <ProfilesPage profiles={mockProfiles} onSaveProfile={onSave} />
+    );
+
+    const weightInput = screen.getByLabelText(/Cân nặng/i) as HTMLInputElement;
+    fireEvent.change(weightInput, { target: { value: '75' } });
+
+    // Simulate incoming realtime snapshot update on same profile
+    rerender(
+      <ProfilesPage
+        profiles={[{ ...mockProfiles[0], updatedAt: 999 }, mockProfiles[1]]}
+        onSaveProfile={onSave}
+      />
+    );
+    expect(weightInput.value).toBe('75');
+
+    fireEvent.change(weightInput, { target: { value: '-5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu hồ sơ/i }));
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });

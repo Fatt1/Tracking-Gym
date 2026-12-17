@@ -8,12 +8,14 @@ import {
   saveExercise as saveExerciseRemote,
   saveWeeklyScheduleDay as saveScheduleRemote,
   saveWorkoutDay as saveWorkoutRemote,
+  updateWorkoutMemberStatus as updateMemberStatusRemote,
   upsertExerciseLog as upsertLogRemote,
   upsertProfile as upsertProfileRemote,
 } from '../services/firestoreService';
 import type {
   Exercise,
   ExerciseLog,
+  MemberStatus,
   Profile,
   WeeklyScheduleDay,
   WorkoutDay,
@@ -82,14 +84,23 @@ export function useGymData() {
     const unsubscribers: Array<() => void> = [];
     let seeded = false;
 
+    const handleErr = (err: Error) => {
+      setError(err.message);
+      setLoading(false);
+    };
+
     const unsubProfiles = onSnapshot(
       collection(db, 'profiles'),
       (snap) => {
         if (snap.empty && !seeded) {
           seeded = true;
-          DEFAULT_PROFILES.forEach((p) => void upsertProfileRemote(p));
-          DEFAULT_EXERCISES.forEach((e) => void saveExerciseRemote(e));
-          DEFAULT_WEEKLY_SCHEDULE.forEach((d) => void saveScheduleRemote(d));
+          Promise.all([
+            ...DEFAULT_PROFILES.map((p) => upsertProfileRemote(p)),
+            ...DEFAULT_EXERCISES.map((e) => saveExerciseRemote(e)),
+            ...DEFAULT_WEEKLY_SCHEDULE.map((d) => saveScheduleRemote(d)),
+          ])
+            .catch(handleErr)
+            .finally(() => setLoading(false));
           return;
         }
         const list = snap.docs
@@ -98,78 +109,105 @@ export function useGymData() {
         if (list.length > 0) setProfiles(list);
         setLoading(false);
       },
-      (err) => {
-        setError(err.message);
-        setLoading(false);
-      }
+      handleErr
     );
 
-    const unsubExercises = onSnapshot(collection(db, 'exercises'), (snap) => {
-      if (!snap.empty) {
+    const unsubExercises = onSnapshot(
+      collection(db, 'exercises'),
+      (snap) => {
         setExercises(
           snap.docs
             .map((d) => d.data() as Exercise)
             .sort((a, b) => a.name.localeCompare(b.name))
         );
-      }
-    });
+      },
+      handleErr
+    );
 
-    const unsubSchedule = onSnapshot(collection(db, 'weeklySchedule'), (snap) => {
-      if (!snap.empty) {
-        setWeeklySchedule(
-          snap.docs
-            .map((d) => d.data() as WeeklyScheduleDay)
-            .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
-        );
-      }
-    });
+    const unsubSchedule = onSnapshot(
+      collection(db, 'weeklySchedule'),
+      (snap) => {
+        if (!snap.empty) {
+          setWeeklySchedule(
+            snap.docs
+              .map((d) => d.data() as WeeklyScheduleDay)
+              .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+          );
+        }
+      },
+      handleErr
+    );
 
-    const unsubWorkouts = onSnapshot(collection(db, 'workouts'), (snap) => {
-      const map: Record<string, WorkoutDay> = {};
-      snap.docs.forEach((d) => {
-        const w = d.data() as WorkoutDay;
-        map[w.date] = w;
-      });
-      setWorkoutsByDate(map);
-    });
+    const unsubWorkouts = onSnapshot(
+      collection(db, 'workouts'),
+      (snap) => {
+        const map: Record<string, WorkoutDay> = {};
+        snap.docs.forEach((d) => {
+          const w = d.data() as WorkoutDay;
+          map[w.date] = w;
+        });
+        setWorkoutsByDate(map);
+      },
+      handleErr
+    );
 
-    const unsubLogs = onSnapshot(collection(db, 'exerciseLogs'), (snap) => {
-      setExerciseLogs(snap.docs.map((d) => d.data() as ExerciseLog));
-    });
+    const unsubLogs = onSnapshot(
+      collection(db, 'exerciseLogs'),
+      (snap) => {
+        setExerciseLogs(snap.docs.map((d) => d.data() as ExerciseLog));
+      },
+      handleErr
+    );
 
     unsubscribers.push(unsubProfiles, unsubExercises, unsubSchedule, unsubWorkouts, unsubLogs);
     return () => unsubscribers.forEach((u) => u());
   }, []);
 
+  const runWrite = async (fn: () => Promise<void>) => {
+    try {
+      setError(null);
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi lưu dữ liệu');
+      throw err;
+    }
+  };
+
   const handleSaveProfile = async (profile: Profile) => {
     setProfiles((prev) => prev.map((p) => (p.id === profile.id ? profile : p)));
-    await upsertProfileRemote(profile);
+    await runWrite(() => upsertProfileRemote(profile));
   };
 
   const handleSaveExercise = async (
     exercise: Omit<Exercise, 'id' | 'updatedAt'> & { id?: string }
   ): Promise<string> => {
-    const id = await saveExerciseRemote(exercise);
-    if (!isFirebaseConfigured) {
-      const next: Exercise = {
-        id,
-        name: exercise.name.trim(),
-        muscleGroup: exercise.muscleGroup,
-        updatedAt: Date.now(),
-      };
-      setExercises((prev) => {
-        const exists = prev.some((e) => e.id === id);
-        return exists ? prev.map((e) => (e.id === id ? next : e)) : [...prev, next];
-      });
+    try {
+      setError(null);
+      const id = await saveExerciseRemote(exercise);
+      if (!isFirebaseConfigured) {
+        const next: Exercise = {
+          id,
+          name: exercise.name.trim(),
+          muscleGroup: exercise.muscleGroup,
+          updatedAt: Date.now(),
+        };
+        setExercises((prev) => {
+          const exists = prev.some((e) => e.id === id);
+          return exists ? prev.map((e) => (e.id === id ? next : e)) : [...prev, next];
+        });
+      }
+      return id;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi lưu bài tập');
+      throw err;
     }
-    return id;
   };
 
   const handleDeleteExercise = async (exerciseId: string) => {
     if (!isFirebaseConfigured) {
       setExercises((prev) => prev.filter((e) => e.id !== exerciseId));
     }
-    await deleteExerciseRemote(exerciseId);
+    await runWrite(() => deleteExerciseRemote(exerciseId));
   };
 
   const handleSaveWeeklyScheduleDay = async (day: WeeklyScheduleDay) => {
@@ -178,14 +216,34 @@ export function useGymData() {
         prev.map((d) => (d.dayOfWeek === day.dayOfWeek ? day : d))
       );
     }
-    await saveScheduleRemote(day);
+    await runWrite(() => saveScheduleRemote(day));
   };
 
   const handleSaveWorkoutDay = async (workout: WorkoutDay) => {
     if (!isFirebaseConfigured) {
       setWorkoutsByDate((prev) => ({ ...prev, [workout.date]: workout }));
     }
-    await saveWorkoutRemote(workout);
+    await runWrite(() => saveWorkoutRemote(workout));
+  };
+
+  const handleUpdateMemberStatus = async (
+    workout: WorkoutDay,
+    profileId: string,
+    status: MemberStatus
+  ) => {
+    if (!isFirebaseConfigured) {
+      setWorkoutsByDate((prev) => ({
+        ...prev,
+        [workout.date]: {
+          ...workout,
+          memberStatus: { ...workout.memberStatus, [profileId]: status },
+          updatedAt: Date.now(),
+        },
+      }));
+    }
+    await runWrite(() =>
+      updateMemberStatusRemote(workout.date, workout.muscleGroups, profileId, status)
+    );
   };
 
   const handleUpsertExerciseLog = async (log: Omit<ExerciseLog, 'id' | 'updatedAt'>) => {
@@ -197,7 +255,7 @@ export function useGymData() {
         return exists ? prev.map((l) => (l.id === id ? next : l)) : [...prev, next];
       });
     }
-    await upsertLogRemote(log);
+    await runWrite(() => upsertLogRemote(log));
   };
 
   const handleRemoveExerciseFromWorkout = async (
@@ -212,7 +270,7 @@ export function useGymData() {
         )
       );
     }
-    await deleteLogsRemote(workoutDate, exerciseId, profileIds);
+    await runWrite(() => deleteLogsRemote(workoutDate, exerciseId, profileIds));
   };
 
   return {
@@ -229,6 +287,7 @@ export function useGymData() {
     deleteExercise: handleDeleteExercise,
     saveWeeklyScheduleDay: handleSaveWeeklyScheduleDay,
     saveWorkoutDay: handleSaveWorkoutDay,
+    updateMemberStatus: handleUpdateMemberStatus,
     upsertExerciseLog: handleUpsertExerciseLog,
     removeExerciseFromWorkout: handleRemoveExerciseFromWorkout,
   };

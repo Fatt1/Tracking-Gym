@@ -25,6 +25,7 @@ export default function App() {
     deleteExercise,
     saveWeeklyScheduleDay,
     saveWorkoutDay,
+    updateMemberStatus,
     upsertExerciseLog,
     removeExerciseFromWorkout,
   } = useGymData();
@@ -70,6 +71,12 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-md px-3.5 pt-3.5">
+        {!isFirebaseConfigured && (
+          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            <strong>Chưa cấu hình Firebase (.env)</strong> — đang chạy ở chế độ Demo cục bộ (dữ liệu sẽ mất khi tải lại trang và không đồng bộ realtime).
+          </div>
+        )}
+
         {error && (
           <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             Lỗi kết nối Firebase: {error}
@@ -90,7 +97,22 @@ export default function App() {
                 exercises={exercises}
                 workout={currentWorkout}
                 allLogs={exerciseLogs}
-                onSaveWorkout={saveWorkoutDay}
+                onSaveWorkout={(w) => {
+                  const changedProfile = profiles.find(
+                    (p) => w.memberStatus[p.id] !== currentWorkout.memberStatus[p.id]
+                  );
+                  if (
+                    changedProfile &&
+                    w.muscleGroups.length === currentWorkout.muscleGroups.length
+                  ) {
+                    return updateMemberStatus(
+                      w,
+                      changedProfile.id,
+                      w.memberStatus[changedProfile.id]
+                    );
+                  }
+                  return saveWorkoutDay(w);
+                }}
                 onUpsertLog={upsertExerciseLog}
                 onRemoveExerciseFromWorkout={removeExerciseFromWorkout}
                 onQuickCreateExercise={handleQuickCreateExercise}

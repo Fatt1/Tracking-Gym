@@ -21,6 +21,7 @@ export function ProfilesPage({ profiles, onSaveProfile }: ProfilesPageProps) {
     current?.activityLevel ?? 1.55
   );
   const [savedNotice, setSavedNotice] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!current) return;
@@ -30,7 +31,14 @@ export function ProfilesPage({ profiles, onSaveProfile }: ProfilesPageProps) {
     setHeightCm(String(current.heightCm));
     setWeightKg(String(current.weightKg));
     setActivityLevel(current.activityLevel);
-  }, [current?.id, current?.updatedAt]);
+    setValidationError(null);
+  }, [current?.id]);
+
+  useEffect(() => {
+    if (!savedNotice) return;
+    const timer = setTimeout(() => setSavedNotice(false), 2000);
+    return () => clearTimeout(timer);
+  }, [savedNotice]);
 
   if (!current) return null;
 
@@ -44,18 +52,34 @@ export function ProfilesPage({ profiles, onSaveProfile }: ProfilesPageProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const numAge = Number(age);
+    const numHeight = Number(heightCm);
+    const numWeight = Number(weightKg);
+
+    if (
+      !Number.isFinite(numAge) ||
+      numAge <= 0 ||
+      !Number.isFinite(numHeight) ||
+      numHeight <= 0 ||
+      !Number.isFinite(numWeight) ||
+      numWeight <= 0
+    ) {
+      setValidationError('Tuổi, chiều cao và cân nặng phải lớn hơn 0.');
+      return;
+    }
+
+    setValidationError(null);
     await onSaveProfile({
       ...current,
       name: name.trim() || current.name,
       gender,
-      age: Number(age) || 0,
-      heightCm: Number(heightCm) || 0,
-      weightKg: Number(weightKg) || 0,
+      age: numAge,
+      heightCm: numHeight,
+      weightKg: numWeight,
       activityLevel,
       updatedAt: Date.now(),
     });
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
   };
 
   return (
@@ -202,6 +226,10 @@ export function ProfilesPage({ profiles, onSaveProfile }: ProfilesPageProps) {
             ))}
           </select>
         </div>
+
+        {validationError && (
+          <p className="text-xs font-medium text-rose-600">{validationError}</p>
+        )}
 
         <button
           type="submit"

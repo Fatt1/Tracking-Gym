@@ -21,6 +21,7 @@ export function ExercisesPage({
   const [filterGroup, setFilterGroup] = useState<string>('Tất cả');
   const [newName, setNewName] = useState('');
   const [newGroup, setNewGroup] = useState(DEFAULT_MUSCLE_GROUPS[0]);
+  const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editGroup, setEditGroup] = useState('');
@@ -36,9 +37,14 @@ export function ExercisesPage({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    await onSaveExercise({ name: newName.trim(), muscleGroup: newGroup });
-    setNewName('');
+    if (!newName.trim() || isAdding) return;
+    setIsAdding(true);
+    try {
+      await onSaveExercise({ name: newName.trim(), muscleGroup: newGroup });
+      setNewName('');
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   const startEdit = (ex: Exercise) => {

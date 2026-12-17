@@ -66,6 +66,25 @@ export async function saveWorkoutDay(workout: WorkoutDay): Promise<void> {
   );
 }
 
+export async function updateWorkoutMemberStatus(
+  date: string,
+  muscleGroups: string[],
+  profileId: string,
+  status: 'workout' | 'rest'
+): Promise<void> {
+  if (!db) return;
+  await setDoc(
+    doc(db, 'workouts', date),
+    {
+      date,
+      muscleGroups,
+      memberStatus: { [profileId]: status },
+      updatedAt: Date.now(),
+    },
+    { merge: true }
+  );
+}
+
 export async function upsertExerciseLog(
   log: Omit<ExerciseLog, 'id' | 'updatedAt'>
 ): Promise<void> {

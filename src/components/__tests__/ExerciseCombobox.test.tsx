@@ -56,4 +56,25 @@ describe('ExerciseCombobox', () => {
 
     expect(onQuickCreate).toHaveBeenCalledWith('Bay vai', 'Vai');
   });
+
+  it('closes dropdown on outside pointerdown', () => {
+    render(
+      <div>
+        <div data-testid="outside">Outside</div>
+        <ExerciseCombobox
+          exercises={exercises}
+          selectedMuscleGroups={['Ngực']}
+          onSelectExercise={vi.fn()}
+          onQuickCreateExercise={vi.fn()}
+        />
+      </div>
+    );
+
+    const input = screen.getByPlaceholderText(/Tìm bài tập/i);
+    fireEvent.focus(input);
+    expect(screen.getByText('Đẩy ngực ngang')).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByTestId('outside'));
+    expect(screen.queryByText('Đẩy ngực ngang')).not.toBeInTheDocument();
+  });
 });

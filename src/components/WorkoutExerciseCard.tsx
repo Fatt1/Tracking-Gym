@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { ExerciseLog, MemberStatus, Profile } from '../types/gym';
 import { compareWithPreviousLog } from '../utils/comparison';
@@ -16,6 +17,199 @@ interface WorkoutExerciseCardProps {
     next: { sets: number; reps: number; kg: number }
   ) => void;
   onRemoveExercise: () => void;
+}
+
+interface MemberLogColumnProps {
+  profile: Profile;
+  exerciseId: string;
+  log: ExerciseLog | undefined;
+  allLogs: ExerciseLog[];
+  currentDate: string;
+  onUpdateLog: (
+    profileId: string,
+    next: { sets: number; reps: number; kg: number }
+  ) => void;
+}
+
+function MemberLogColumn({
+  profile,
+  exerciseId,
+  log,
+  allLogs,
+  currentDate,
+  onUpdateLog,
+}: MemberLogColumnProps) {
+  const initialComparison = compareWithPreviousLog(
+    { sets: 3, reps: 10, kg: 20 },
+    allLogs,
+    exerciseId,
+    profile.id,
+    currentDate
+  );
+
+  const resolvedSets = log?.sets ?? initialComparison.previousLog?.sets ?? 3;
+  const resolvedReps = log?.reps ?? initialComparison.previousLog?.reps ?? 10;
+  const resolvedKg = log?.kg ?? initialComparison.previousLog?.kg ?? 20;
+
+  const [setsDraft, setSetsDraft] = useState(String(resolvedSets));
+  const [repsDraft, setRepsDraft] = useState(String(resolvedReps));
+  const [kgDraft, setKgDraft] = useState(String(resolvedKg));
+  const [focusedField, setFocusedField] = useState<'sets' | 'reps' | 'kg' | null>(null);
+
+  useEffect(() => {
+    if (focusedField !== 'sets') setSetsDraft(String(resolvedSets));
+  }, [resolvedSets, focusedField]);
+
+  useEffect(() => {
+    if (focusedField !== 'reps') setRepsDraft(String(resolvedReps));
+  }, [resolvedReps, focusedField]);
+
+  useEffect(() => {
+    if (focusedField !== 'kg') setKgDraft(String(resolvedKg));
+  }, [resolvedKg, focusedField]);
+
+  const parsePositiveInt = (raw: string, fallback: number) => {
+    const n = Math.floor(Number(raw));
+    return Number.isFinite(n) && n >= 1 ? n : fallback;
+  };
+
+  const parseNonNegativeFloat = (raw: string, fallback: number) => {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Number(n.toFixed(2)) : fallback;
+  };
+
+  const flushDrafts = (overrides?: Partial<{ sets: number; reps: number; kg: number }>) => {
+    const next = {
+      sets: overrides?.sets ?? parsePositiveInt(setsDraft, resolvedSets),
+      reps: overrides?.reps ?? parsePositiveInt(repsDraft, resolvedReps),
+      kg: overrides?.kg ?? parseNonNegativeFloat(kgDraft, resolvedKg),
+    };
+    setSetsDraft(String(next.sets));
+    setRepsDraft(String(next.reps));
+    setKgDraft(String(next.kg));
+    onUpdateLog(profile.id, next);
+  };
+
+  const adjustKg = (delta: number) => {
+    const baseKg = parseNonNegativeFloat(kgDraft, resolvedKg);
+    const nextKg = Math.max(0, Number((baseKg + delta).toFixed(2)));
+    flushDrafts({ kg: nextKg });
+  };
+
+  const comparison = compareWithPreviousLog(
+    {
+      sets: parsePositiveInt(setsDraft, resolvedSets),
+      reps: parsePositiveInt(repsDraft, resolvedReps),
+      kg: parseNonNegativeFloat(kgDraft, resolvedKg),
+    },
+    allLogs,
+    exerciseId,
+    profile.id,
+    currentDate
+  );
+
+  return (
+    <div className="min-w-0 space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+      <p className="truncate text-xs font-bold text-slate-800">{profile.name}</p>
+
+      <p className="text-[11px] leading-tight text-slate-500">
+        {comparison.previousLog
+          ? `Trước: ${comparison.previousLog.sets}×${comparison.previousLog.reps} @ ${comparison.previousLog.kg}kg`
+          : 'Lần đầu tập bài này'}
+      </p>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        <label className="block">
+          <span className="block text-[10px] font-medium text-slate-500">Set</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            value={setsDraft}
+            onFocus={() => setFocusedField('sets')}
+            onChange={(e) => setSetsDraft(e.target.value)}
+            onBlur={() => {
+              setFocusedField(null);
+              flushDrafts();
+            }}
+            className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-1.5 text-center text-sm font-semibold"
+          />
+        </label>
+
+        <label className="block">
+          <span className="block text-[10px] font-medium text-slate-500">Rep</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            value={repsDraft}
+            onFocus={() => setFocusedField('reps')}
+            onChange={(e) => setRepsDraft(e.target.value)}
+            onBlur={() => {
+              setFocusedField(null);
+              flushDrafts();
+            }}
+            className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-1.5 text-center text-sm font-semibold"
+          />
+        </label>
+      </div>
+
+      <div className="space-y-1">
+        <label className="block">
+          <span className="block text-[10px] font-medium text-slate-500">
+            Tạ (kg) <span className="sr-only">{profile.name}</span>
+          </span>
+          <input
+            type="number"
+            step="0.5"
+            inputMode="decimal"
+            min={0}
+            value={kgDraft}
+            onFocus={() => setFocusedField('kg')}
+            onChange={(e) => setKgDraft(e.target.value)}
+            onBlur={() => {
+              setFocusedField(null);
+              flushDrafts();
+            }}
+            className="mt-0.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-bold text-slate-900"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={() => adjustKg(-2.5)}
+            className="flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 active:bg-slate-100"
+          >
+            -2.5
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustKg(2.5)}
+            className="flex min-h-10 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 active:bg-blue-100"
+          >
+            +2.5
+          </button>
+        </div>
+      </div>
+
+      {comparison.status !== 'first' && (
+        <p
+          className={`text-[11px] font-semibold ${
+            comparison.status === 'up'
+              ? 'text-emerald-600'
+              : comparison.status === 'down'
+                ? 'text-rose-600'
+                : 'text-slate-500'
+          }`}
+        >
+          {comparison.status === 'up' && `+${comparison.kgDiff}kg so với trước`}
+          {comparison.status === 'down' && `${comparison.kgDiff}kg so với trước`}
+          {comparison.status === 'same' && 'Bằng buổi trước'}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function WorkoutExerciseCard({
@@ -54,13 +248,6 @@ export function WorkoutExerciseCard({
       <div className="grid grid-cols-2 gap-2.5">
         {profiles.map((profile) => {
           const isRest = memberStatus[profile.id] === 'rest';
-          const log = logsByProfile[profile.id];
-          const currentValues = {
-            sets: log?.sets ?? 3,
-            reps: log?.reps ?? 10,
-            kg: log?.kg ?? 20,
-          };
-
           if (isRest) {
             return (
               <div
@@ -75,120 +262,16 @@ export function WorkoutExerciseCard({
             );
           }
 
-          const comparison = compareWithPreviousLog(
-            currentValues,
-            allLogs,
-            exerciseId,
-            profile.id,
-            currentDate
-          );
-
-          const adjustKg = (delta: number) => {
-            const nextKg = Math.max(0, Number((currentValues.kg + delta).toFixed(2)));
-            onUpdateLog(profile.id, { ...currentValues, kg: nextKg });
-          };
-
           return (
-            <div
+            <MemberLogColumn
               key={profile.id}
-              className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5"
-            >
-              <div className="flex items-center justify-between">
-                <p className="truncate text-xs font-bold text-slate-800">{profile.name}</p>
-              </div>
-
-              <p className="truncate text-[11px] text-slate-500">
-                {comparison.previousLog
-                  ? `Trước: ${comparison.previousLog.sets}×${comparison.previousLog.reps} @ ${comparison.previousLog.kg}kg`
-                  : 'Lần đầu tập bài này'}
-              </p>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <label className="block">
-                  <span className="block text-[10px] font-medium text-slate-500">Set</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    value={currentValues.sets}
-                    onChange={(e) =>
-                      onUpdateLog(profile.id, {
-                        ...currentValues,
-                        sets: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
-                    className="min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-semibold"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="block text-[10px] font-medium text-slate-500">Rep</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    value={currentValues.reps}
-                    onChange={(e) =>
-                      onUpdateLog(profile.id, {
-                        ...currentValues,
-                        reps: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
-                    className="min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-semibold"
-                  />
-                </label>
-              </div>
-
-              <div>
-                <span className="block text-[10px] font-medium text-slate-500">Tạ (kg)</span>
-                <div className="mt-0.5 flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => adjustKg(-2.5)}
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 active:bg-slate-100"
-                  >
-                    -2.5
-                  </button>
-                  <input
-                    type="number"
-                    step="0.5"
-                    inputMode="decimal"
-                    min={0}
-                    value={currentValues.kg}
-                    onChange={(e) =>
-                      onUpdateLog(profile.id, {
-                        ...currentValues,
-                        kg: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className="min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-bold text-slate-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => adjustKg(2.5)}
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 active:bg-blue-100"
-                  >
-                    +2.5
-                  </button>
-                </div>
-              </div>
-
-              {comparison.status !== 'first' && (
-                <p
-                  className={`text-[11px] font-semibold ${
-                    comparison.status === 'up'
-                      ? 'text-emerald-600'
-                      : comparison.status === 'down'
-                        ? 'text-rose-600'
-                        : 'text-slate-500'
-                  }`}
-                >
-                  {comparison.status === 'up' && `+${comparison.kgDiff}kg so với trước`}
-                  {comparison.status === 'down' && `${comparison.kgDiff}kg so với trước`}
-                  {comparison.status === 'same' && 'Bằng buổi trước'}
-                </p>
-              )}
-            </div>
+              profile={profile}
+              exerciseId={exerciseId}
+              log={logsByProfile[profile.id]}
+              allLogs={allLogs}
+              currentDate={currentDate}
+              onUpdateLog={onUpdateLog}
+            />
           );
         })}
       </div>
