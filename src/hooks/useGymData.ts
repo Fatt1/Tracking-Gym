@@ -83,8 +83,20 @@ export function useGymData() {
 
     const unsubscribers: Array<() => void> = [];
     let seeded = false;
+    let initialResolved = false;
+
+    const timeoutId = window.setTimeout(() => {
+      if (!initialResolved) {
+        setLoading(false);
+        setError(
+          'Kết nối Firestore quá lâu. Hãy kiểm tra trong Firebase Console: đã tạo Cloud Firestore Database chưa và Rules đã cho phép đọc/ghi chưa.'
+        );
+      }
+    }, 5000);
 
     const handleErr = (err: Error) => {
+      initialResolved = true;
+      window.clearTimeout(timeoutId);
       setError(err.message);
       setLoading(false);
     };
@@ -92,22 +104,23 @@ export function useGymData() {
     const unsubProfiles = onSnapshot(
       collection(db, 'profiles'),
       (snap) => {
+        initialResolved = true;
+        window.clearTimeout(timeoutId);
+        setLoading(false);
+
         if (snap.empty && !seeded) {
           seeded = true;
           Promise.all([
             ...DEFAULT_PROFILES.map((p) => upsertProfileRemote(p)),
             ...DEFAULT_EXERCISES.map((e) => saveExerciseRemote(e)),
             ...DEFAULT_WEEKLY_SCHEDULE.map((d) => saveScheduleRemote(d)),
-          ])
-            .catch(handleErr)
-            .finally(() => setLoading(false));
+          ]).catch(handleErr);
           return;
         }
         const list = snap.docs
           .map((d) => d.data() as Profile)
           .sort((a, b) => a.id.localeCompare(b.id));
         if (list.length > 0) setProfiles(list);
-        setLoading(false);
       },
       handleErr
     );
@@ -160,7 +173,10 @@ export function useGymData() {
     );
 
     unsubscribers.push(unsubProfiles, unsubExercises, unsubSchedule, unsubWorkouts, unsubLogs);
-    return () => unsubscribers.forEach((u) => u());
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsubscribers.forEach((u) => u());
+    };
   }, []);
 
   const runWrite = async (fn: () => Promise<void>) => {
