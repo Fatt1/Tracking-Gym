@@ -1,9 +1,15 @@
-import { useMemo } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import { DEFAULT_MUSCLE_GROUPS } from '../constants/muscleGroups';
-import type { Exercise, ExerciseLog, Profile, WorkoutDay } from '../types/gym';
+import type {
+  Exercise,
+  ExerciseLog,
+  ExerciseStatus,
+  Profile,
+  WorkoutDay,
+} from '../types/gym';
 import { compareWithPreviousLog } from '../utils/comparison';
-import { formatDateKey } from '../utils/schedule';
+import { formatDateKey, formatDuration } from '../utils/schedule';
 import { ExerciseCombobox } from '../components/ExerciseCombobox';
 import { WorkoutExerciseCard } from '../components/WorkoutExerciseCard';
 
@@ -37,6 +43,48 @@ export function WorkoutPage({
   const todayKey = formatDateKey(new Date());
   const dateObj = new Date(`${selectedDate}T00:00:00`);
   const weekday = WEEKDAY_LABELS[dateObj.getDay()];
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const isTimerRunning = Boolean(workout.timerStartedAt);
+
+  useEffect(() => {
+    if (!workout.timerStartedAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [workout.timerStartedAt]);
+
+  const elapsedSeconds =
+    (workout.durationSeconds ?? 0) +
+    (workout.timerStartedAt
+      ? Math.max(0, Math.floor((nowMs - workout.timerStartedAt) / 1000))
+      : 0);
+
+  const handleStartTimer = () => {
+    void onSaveWorkout({
+      ...workout,
+      timerStartedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handlePauseAndSaveTimer = () => {
+    void onSaveWorkout({
+      ...workout,
+      durationSeconds: elapsedSeconds,
+      timerStartedAt: null,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleResetTimer = () => {
+    void onSaveWorkout({
+      ...workout,
+      durationSeconds: 0,
+      timerStartedAt: null,
+      updatedAt: Date.now(),
+    });
+  };
 
   const shiftDate = (days: number) => {
     const next = new Date(dateObj);
@@ -89,8 +137,18 @@ export function WorkoutPage({
       }
       map.get(log.exerciseId)!.logsByProfile[log.profileId] = log;
     }
-    return Array.from(map.values());
-  }, [todayLogs]);
+
+    const items = Array.from(map.values());
+    const order = workout.exerciseOrder ?? [];
+    return items.sort((a, b) => {
+      const idxA = order.indexOf(a.exerciseId);
+      const idxB = order.indexOf(b.exerciseId);
+      if (idxA === -1 && idxB === -1) return 0;
+      if (idxA === -1) return 1;
+      if (idxB === -1) return -1;
+      return idxA - idxB;
+    });
+  }, [todayLogs, workout.exerciseOrder]);
 
   const handleSelectExercise = async (ex: Exercise) => {
     const activeProfiles = profiles.filter(
@@ -106,9 +164,19 @@ export function WorkoutPage({
       });
     }
 
+    const currentOrder = workout.exerciseOrder ?? workoutExercises.map((w) => w.exerciseId);
+    const nextOrder = currentOrder.includes(ex.id)
+      ? currentOrder
+      : [...currentOrder, ex.id];
+
     await onSaveWorkout({
       ...workout,
       memberStatus: nextMemberStatus,
+      exerciseOrder: nextOrder,
+      exerciseStatuses: {
+        ...(workout.exerciseStatuses ?? {}),
+        [ex.id]: workout.exerciseStatuses?.[ex.id] ?? 'pending',
+      },
       updatedAt: Date.now(),
     });
 
@@ -138,9 +206,33 @@ export function WorkoutPage({
     }
   };
 
+  const handleChangeExerciseStatus = (exerciseId: string, status: ExerciseStatus) => {
+    void onSaveWorkout({
+      ...workout,
+      exerciseStatuses: {
+        ...(workout.exerciseStatuses ?? {}),
+        [exerciseId]: status,
+      },
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleMoveExercise = (index: number, direction: -1 | 1) => {
+    const ids = workoutExercises.map((w) => w.exerciseId);
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= ids.length) return;
+    const nextOrder = [...ids];
+    [nextOrder[index], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[index]];
+    void onSaveWorkout({
+      ...workout,
+      exerciseOrder: nextOrder,
+      updatedAt: Date.now(),
+    });
+  };
+
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3">
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -174,6 +266,52 @@ export function WorkoutPage({
           >
             <ChevronRight className="h-5 w-5" />
           </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Timer
+              className={`h-4 w-4 ${
+                isTimerRunning ? 'animate-pulse text-blue-600' : 'text-slate-500'
+              }`}
+            />
+            <span className="font-mono text-base font-bold tracking-tight text-slate-900">
+              {formatDuration(elapsedSeconds)}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {isTimerRunning ? (
+              <button
+                type="button"
+                onClick={handlePauseAndSaveTimer}
+                className="flex min-h-9 items-center gap-1 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-white active:bg-amber-600"
+              >
+                <Pause className="h-3.5 w-3.5" />
+                Tạm dừng & Lưu
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartTimer}
+                className="flex min-h-9 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white active:bg-blue-700"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {elapsedSeconds > 0 ? 'Tiếp tục' : 'Bắt đầu'}
+              </button>
+            )}
+
+            {elapsedSeconds > 0 && (
+              <button
+                type="button"
+                aria-label="Đặt lại thời gian"
+                onClick={handleResetTimer}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -225,7 +363,7 @@ export function WorkoutPage({
       />
 
       <div className="space-y-3">
-        {workoutExercises.map((item) => {
+        {workoutExercises.map((item, idx) => {
           const matchedExercise = exercises.find((e) => e.id === item.exerciseId);
           return (
             <WorkoutExerciseCard
@@ -238,6 +376,14 @@ export function WorkoutPage({
               logsByProfile={item.logsByProfile}
               allLogs={allLogs}
               currentDate={selectedDate}
+              status={workout.exerciseStatuses?.[item.exerciseId] ?? 'pending'}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < workoutExercises.length - 1}
+              onChangeStatus={(status) =>
+                handleChangeExerciseStatus(item.exerciseId, status)
+              }
+              onMoveUp={() => handleMoveExercise(idx, -1)}
+              onMoveDown={() => handleMoveExercise(idx, 1)}
               onUpdateLog={(profileId, next) =>
                 void onUpsertLog({
                   workoutDate: selectedDate,

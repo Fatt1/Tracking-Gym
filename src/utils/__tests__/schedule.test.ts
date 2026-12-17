@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { WeeklyScheduleDay, WorkoutDay } from '../../types/gym';
-import { formatDateKey, normalizeVietnamese, resolveWorkoutForDate } from '../schedule';
+import {
+  formatDateKey,
+  formatDuration,
+  normalizeVietnamese,
+  resolveWorkoutForDate,
+} from '../schedule';
 
 const weeklySchedule: WeeklyScheduleDay[] = [
   { dayOfWeek: 0, muscleGroups: [], isRestDay: true, updatedAt: 1 }, // Sunday rest
@@ -42,5 +47,11 @@ describe('formatDateKey and normalizeVietnamese', () => {
 
   it('normalizes Vietnamese diacritics and đ/Đ', () => {
     expect(normalizeVietnamese('Đẩy Ngực Trên')).toBe('day nguc tren');
+  });
+
+  it('formats duration seconds to HH:MM:SS', () => {
+    expect(formatDuration(0)).toBe('00:00:00');
+    expect(formatDuration(65)).toBe('00:01:05');
+    expect(formatDuration(3665)).toBe('01:01:05');
   });
 });

@@ -86,15 +86,22 @@ export function CalendarPage({
   const selectedLogs = exerciseLogs.filter((l) => l.workoutDate === selectedDate);
 
   const groupedLogs = useMemo(() => {
-    const map = new Map<string, { name: string; items: ExerciseLog[] }>();
+    const map = new Map<string, { exerciseId: string; name: string; items: ExerciseLog[] }>();
     for (const log of selectedLogs) {
       if (!map.has(log.exerciseId)) {
-        map.set(log.exerciseId, { name: log.exerciseName, items: [] });
+        map.set(log.exerciseId, {
+          exerciseId: log.exerciseId,
+          name: log.exerciseName,
+          items: [],
+        });
       }
       map.get(log.exerciseId)!.items.push(log);
     }
     return Array.from(map.values());
   }, [selectedLogs]);
+
+  const savedDuration = selectedWorkout.durationSeconds ?? 0;
+  const durationMinutes = Math.round(savedDuration / 60);
 
   return (
     <div className="space-y-4">
@@ -194,6 +201,11 @@ export function CalendarPage({
                 ? selectedWorkout.muscleGroups.join(', ')
                 : 'Chưa chọn nhóm cơ / Ngày nghỉ'}
             </p>
+            {savedDuration > 0 && (
+              <p className="mt-0.5 text-xs font-medium text-blue-600">
+                ⏱️ Thời gian tập: {durationMinutes > 0 ? `${durationMinutes} phút` : `${savedDuration} giây`}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -224,22 +236,33 @@ export function CalendarPage({
 
         {groupedLogs.length > 0 ? (
           <div className="space-y-2 border-t border-slate-100 pt-2.5">
-            {groupedLogs.map((group) => (
-              <div key={group.name} className="text-xs">
-                <p className="font-semibold text-slate-800">{group.name}</p>
-                <div className="mt-0.5 flex flex-wrap gap-2 text-slate-600">
-                  {group.items.map((item) => {
-                    const pName =
-                      profiles.find((p) => p.id === item.profileId)?.name ?? item.profileId;
-                    return (
-                      <span key={item.id}>
-                        {pName}: {item.sets}×{item.reps} @ {item.kg}kg
-                      </span>
-                    );
-                  })}
+            {groupedLogs.map((group) => {
+              const status = selectedWorkout.exerciseStatuses?.[group.exerciseId];
+              return (
+                <div key={group.exerciseId} className="text-xs">
+                  <p className="font-semibold text-slate-800">
+                    {group.name}
+                    {status === 'done' && (
+                      <span className="ml-1.5 text-emerald-600">✓ Hoàn thành</span>
+                    )}
+                    {status === 'skipped' && (
+                      <span className="ml-1.5 text-amber-600">⏭ Bỏ qua</span>
+                    )}
+                  </p>
+                  <div className="mt-0.5 flex flex-wrap gap-2 text-slate-600">
+                    {group.items.map((item) => {
+                      const pName =
+                        profiles.find((p) => p.id === item.profileId)?.name ?? item.profileId;
+                      return (
+                        <span key={item.id}>
+                          {pName}: {item.sets}×{item.reps} @ {item.kg}kg
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <p className="text-xs text-slate-400">Chưa có bài tập nào được ghi trong ngày này.</p>

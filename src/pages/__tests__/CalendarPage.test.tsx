@@ -36,6 +36,7 @@ const workoutsByDate: Record<string, WorkoutDay> = {
     date: '2026-12-17',
     muscleGroups: ['Ngực', 'Bụng'],
     memberStatus: { p1: 'workout', p2: 'rest' },
+    durationSeconds: 2700, // 45 mins
     updatedAt: 1,
   },
 };
@@ -73,6 +74,7 @@ describe('CalendarPage', () => {
     expect(screen.getByText(/Ngực, Bụng/i)).toBeInTheDocument();
     expect(screen.getByText(/Bench Press/i)).toBeInTheDocument();
     expect(screen.getByText(/Minh: Nghỉ/i)).toBeInTheDocument();
+    expect(screen.getByText(/45 phút/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Mở buổi tập ngày này/i }));
     expect(onSelectDateToEdit).toHaveBeenCalledWith('2026-12-17');

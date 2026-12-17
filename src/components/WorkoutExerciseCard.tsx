@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import type { ExerciseLog, MemberStatus, Profile } from '../types/gym';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import type { ExerciseLog, ExerciseStatus, MemberStatus, Profile } from '../types/gym';
 import { compareWithPreviousLog } from '../utils/comparison';
 
 interface WorkoutExerciseCardProps {
@@ -12,6 +12,12 @@ interface WorkoutExerciseCardProps {
   logsByProfile: Record<string, ExerciseLog | undefined>;
   allLogs: ExerciseLog[];
   currentDate: string;
+  status?: ExerciseStatus;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onChangeStatus?: (status: ExerciseStatus) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onUpdateLog: (
     profileId: string,
     next: { sets: number; reps: number; kg: number }
@@ -212,6 +218,12 @@ function MemberLogColumn({
   );
 }
 
+const STATUS_OPTIONS: Array<{ value: ExerciseStatus; label: string; activeClass: string }> = [
+  { value: 'pending', label: 'Chưa tập', activeClass: 'bg-slate-800 text-white border-slate-800' },
+  { value: 'done', label: 'Hoàn thành', activeClass: 'bg-emerald-600 text-white border-emerald-600' },
+  { value: 'skipped', label: 'Bỏ qua', activeClass: 'bg-amber-500 text-white border-amber-500' },
+];
+
 export function WorkoutExerciseCard({
   exerciseId,
   exerciseName,
@@ -221,29 +233,94 @@ export function WorkoutExerciseCard({
   logsByProfile,
   allLogs,
   currentDate,
+  status = 'pending',
+  canMoveUp = false,
+  canMoveDown = false,
+  onChangeStatus,
+  onMoveUp,
+  onMoveDown,
   onUpdateLog,
   onRemoveExercise,
 }: WorkoutExerciseCardProps) {
+  const cardBorder =
+    status === 'done'
+      ? 'border-emerald-300 bg-emerald-50/20'
+      : status === 'skipped'
+        ? 'border-slate-200 bg-slate-50 opacity-75'
+        : 'border-slate-200 bg-white';
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-      <div className="mb-3 flex items-start justify-between gap-2">
+    <div className={`rounded-2xl border p-3.5 shadow-xs transition ${cardBorder}`}>
+      <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-bold text-slate-900">{exerciseName}</h3>
+          <h3
+            className={`truncate text-sm font-bold text-slate-900 ${
+              status === 'skipped' ? 'line-through text-slate-500' : ''
+            }`}
+          >
+            {exerciseName}
+          </h3>
           {muscleGroup && (
             <span className="mt-0.5 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
               {muscleGroup}
             </span>
           )}
         </div>
-        <button
-          type="button"
-          aria-label={`Xóa bài ${exerciseName}`}
-          onClick={onRemoveExercise}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onMoveUp && (
+            <button
+              type="button"
+              aria-label={`Chuyển ${exerciseName} lên`}
+              disabled={!canMoveUp}
+              onClick={onMoveUp}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+          )}
+          {onMoveDown && (
+            <button
+              type="button"
+              aria-label={`Chuyển ${exerciseName} xuống`}
+              disabled={!canMoveDown}
+              onClick={onMoveDown}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Xóa bài ${exerciseName}`}
+            onClick={onRemoveExercise}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      {onChangeStatus && (
+        <div className="mb-3 grid grid-cols-3 gap-1.5">
+          {STATUS_OPTIONS.map((opt) => {
+            const active = status === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => onChangeStatus(opt.value)}
+                className={`min-h-8 rounded-lg border px-2 text-[11px] font-semibold transition ${
+                  active
+                    ? opt.activeClass
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2.5">
         {profiles.map((profile) => {

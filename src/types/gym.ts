@@ -29,10 +29,16 @@ export interface WeeklyScheduleDay {
 
 export type MemberStatus = 'workout' | 'rest';
 
+export type ExerciseStatus = 'pending' | 'done' | 'skipped';
+
 export interface WorkoutDay {
   date: string; // YYYY-MM-DD
   muscleGroups: string[];
   memberStatus: Record<string, MemberStatus>;
+  exerciseOrder?: string[];
+  exerciseStatuses?: Record<string, ExerciseStatus>;
+  durationSeconds?: number;
+  timerStartedAt?: number | null;
   updatedAt: number;
 }
 

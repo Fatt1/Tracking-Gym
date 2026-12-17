@@ -28,12 +28,17 @@ const profiles: Profile[] = [
 
 const exercises: Exercise[] = [
   { id: 'ex1', name: 'Bench Press', muscleGroup: 'Ngực', updatedAt: 1 },
+  { id: 'ex2', name: 'Incline Press', muscleGroup: 'Ngực', updatedAt: 1 },
 ];
 
 const workout: WorkoutDay = {
   date: '2026-12-17',
   muscleGroups: ['Ngực'],
   memberStatus: { p1: 'workout', p2: 'workout' },
+  exerciseOrder: ['ex1', 'ex2'],
+  exerciseStatuses: { ex1: 'pending', ex2: 'pending' },
+  durationSeconds: 120,
+  timerStartedAt: null,
   updatedAt: 1,
 };
 
@@ -58,6 +63,17 @@ const logs: ExerciseLog[] = [
     sets: 3,
     reps: 10,
     kg: 60,
+    updatedAt: 2,
+  },
+  {
+    id: '2026-12-17_ex2_p1',
+    workoutDate: '2026-12-17',
+    exerciseId: 'ex2',
+    exerciseName: 'Incline Press',
+    profileId: 'p1',
+    sets: 3,
+    reps: 10,
+    kg: 50,
     updatedAt: 2,
   },
 ];
@@ -138,8 +154,53 @@ describe('WorkoutPage', () => {
       />
     );
 
-    expect(screen.getByText(/Nghỉ hôm nay/i)).toBeInTheDocument();
-    // Only 1 "+2.5" button rendered (for p1 only, p2 is collapsed)
-    expect(screen.getAllByRole('button', { name: '+2.5' })).toHaveLength(1);
+    expect(screen.getAllByText(/Nghỉ hôm nay/i)).toHaveLength(2);
+    // Only 1 "+2.5" button per exercise rendered (for p1 only, p2 is collapsed) -> 2 exercises = 2 buttons
+    expect(screen.getAllByRole('button', { name: '+2.5' })).toHaveLength(2);
+  });
+
+  it('updates exercise status, reorders exercises, and starts/pauses workout timer', () => {
+    const onSaveWorkout = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <WorkoutPage
+        selectedDate="2026-12-17"
+        onChangeDate={vi.fn()}
+        profiles={profiles}
+        exercises={exercises}
+        workout={workout}
+        allLogs={logs}
+        onSaveWorkout={onSaveWorkout}
+        onUpsertLog={vi.fn()}
+        onRemoveExerciseFromWorkout={vi.fn()}
+        onQuickCreateExercise={vi.fn()}
+      />
+    );
+
+    // Timer displays 00:02:00 (120s) and starts on click
+    expect(screen.getByText('00:02:00')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục|Bắt đầu/i }));
+    expect(onSaveWorkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timerStartedAt: expect.any(Number),
+      })
+    );
+
+    // Mark first exercise as "Hoàn thành"
+    const doneButtons = screen.getAllByRole('button', { name: 'Hoàn thành' });
+    fireEvent.click(doneButtons[0]);
+    expect(onSaveWorkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exerciseStatuses: expect.objectContaining({ ex1: 'done' }),
+      })
+    );
+
+    // Move first exercise down
+    fireEvent.click(screen.getByRole('button', { name: /Chuyển Bench Press xuống/i }));
+    expect(onSaveWorkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exerciseOrder: ['ex2', 'ex1'],
+      })
+    );
   });
 });
