@@ -1,15 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { LogOut } from 'lucide-react';
 import { BottomNav, type AppTab } from './components/BottomNav';
 import { useGymData } from './hooks/useGymData';
+import { auth, isFirebaseConfigured } from './lib/firebase';
 import { CalendarPage } from './pages/CalendarPage';
 import { ExercisesPage } from './pages/ExercisesPage';
+import { LoginPage } from './pages/LoginPage';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { WorkoutPage } from './pages/WorkoutPage';
+import { loginWithCredentials, logout } from './services/authService';
 import { formatDateKey, resolveWorkoutForDate } from './utils/schedule';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('workout');
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateKey(new Date()));
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authChecking, setAuthChecking] = useState<boolean>(isFirebaseConfigured);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthChecking(false);
+      return;
+    }
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setIsAuthenticated(Boolean(user));
+      setAuthChecking(false);
+    });
+    return () => unsub();
+  }, []);
 
   const {
     profiles,
@@ -19,7 +38,6 @@ export default function App() {
     exerciseLogs,
     loading,
     error,
-    isFirebaseConfigured,
     saveProfile,
     saveExercise,
     deleteExercise,
@@ -28,7 +46,7 @@ export default function App() {
     updateMemberStatus,
     upsertExerciseLog,
     removeExerciseFromWorkout,
-  } = useGymData();
+  } = useGymData(isAuthenticated);
 
   const profileIds = useMemo(() => profiles.map((p) => p.id), [profiles]);
   const currentWorkout = useMemo(
@@ -42,6 +60,35 @@ export default function App() {
     [selectedDate, workoutsByDate, weeklySchedule, profileIds]
   );
 
+  const handleLogin = async (username: string, password: string) => {
+    await loginWithCredentials(username, password);
+    if (!isFirebaseConfigured) {
+      setIsAuthenticated(true);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setIsAuthenticated(false);
+  };
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        Đang kiểm tra đăng nhập...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        isFirebaseConfigured={isFirebaseConfigured}
+      />
+    );
+  }
+
   const handleQuickCreateExercise = async (name: string, muscleGroup: string) => {
     return saveExercise({ name, muscleGroup });
   };
@@ -53,20 +100,30 @@ export default function App() {
           <h1 className="text-base font-extrabold tracking-tight text-slate-900">
             Tracking Gym
           </h1>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              isFirebaseConfigured
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-amber-50 text-amber-700'
-            }`}
-          >
+          <div className="flex items-center gap-2">
             <span
-              className={`h-2 w-2 rounded-full ${
-                isFirebaseConfigured ? 'bg-emerald-500' : 'bg-amber-500'
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                isFirebaseConfigured
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-amber-50 text-amber-700'
               }`}
-            />
-            {isFirebaseConfigured ? 'Realtime' : 'Demo cục bộ'}
-          </span>
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isFirebaseConfigured ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {isFirebaseConfigured ? 'Realtime' : 'Demo cục bộ'}
+            </span>
+            <button
+              type="button"
+              aria-label="Đăng xuất"
+              onClick={() => void handleLogout()}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 

@@ -64,7 +64,7 @@ const DEFAULT_WEEKLY_SCHEDULE: WeeklyScheduleDay[] = [
   { dayOfWeek: 6, muscleGroups: [], isRestDay: true, updatedAt: 0 },
 ];
 
-export function useGymData() {
+export function useGymData(enabled: boolean = true) {
   const [profiles, setProfiles] = useState<Profile[]>(DEFAULT_PROFILES);
   const [exercises, setExercises] = useState<Exercise[]>(DEFAULT_EXERCISES);
   const [weeklySchedule, setWeeklySchedule] = useState<WeeklyScheduleDay[]>(
@@ -72,14 +72,15 @@ export function useGymData() {
   );
   const [workoutsByDate, setWorkoutsByDate] = useState<Record<string, WorkoutDay>>({});
   const [exerciseLogs, setExerciseLogs] = useState<ExerciseLog[]>([]);
-  const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
+  const [loading, setLoading] = useState<boolean>(isFirebaseConfigured && enabled);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!db || !isFirebaseConfigured) {
+    if (!enabled || !db || !isFirebaseConfigured) {
       setLoading(false);
       return;
     }
+    setLoading(true);
 
     const unsubscribers: Array<() => void> = [];
     let seeded = false;
@@ -177,7 +178,7 @@ export function useGymData() {
       window.clearTimeout(timeoutId);
       unsubscribers.forEach((u) => u());
     };
-  }, []);
+  }, [enabled]);
 
   const runWrite = async (fn: () => Promise<void>) => {
     try {
