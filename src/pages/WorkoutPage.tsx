@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import { DEFAULT_MUSCLE_GROUPS } from '../constants/muscleGroups';
+import { DEFAULT_MUSCLE_GROUPS, getMuscleGroupStyle } from '../constants/muscleGroups';
 import type {
   Exercise,
   ExerciseLog,
@@ -353,17 +353,21 @@ export function WorkoutPage({
         <div className="flex flex-wrap gap-1.5">
           {DEFAULT_MUSCLE_GROUPS.map((g) => {
             const active = workout.muscleGroups.includes(g);
+            const style = getMuscleGroupStyle(g);
             return (
               <button
                 key={g}
                 type="button"
                 onClick={() => toggleMuscleGroup(g)}
-                className={`min-h-8 rounded-full px-3 text-xs font-medium transition ${
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
                   active
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-600'
+                    ? style.chipActive
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
                 }`}
               >
+                <span
+                  className={`h-2 w-2 rounded-full ${active ? 'bg-white' : style.dot}`}
+                />
                 {g}
               </button>
             );
@@ -372,18 +376,26 @@ export function WorkoutPage({
 
         {remainingByGroup.length > 0 && (
           <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
-            {remainingByGroup.map(([group, { remaining }]) => (
-              <span
-                key={group}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                  remaining > 0
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'bg-emerald-50 text-emerald-700'
-                }`}
-              >
-                {remaining > 0 ? `${group}: còn ${remaining} bài` : `${group}: xong ✓`}
-              </span>
-            ))}
+            {remainingByGroup.map(([group, { remaining }]) => {
+              const style = getMuscleGroupStyle(group);
+              return (
+                <span
+                  key={group}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                    remaining > 0
+                      ? style.badge
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      remaining > 0 ? style.dot : 'bg-emerald-500'
+                    }`}
+                  />
+                  {remaining > 0 ? `${group}: còn ${remaining} bài` : `${group}: xong ✓`}
+                </span>
+              );
+            })}
           </div>
         )}
       </div>
@@ -398,38 +410,55 @@ export function WorkoutPage({
       <div className="space-y-3">
         {workoutExercises.map((item, idx) => {
           const matchedExercise = exercises.find((e) => e.id === item.exerciseId);
+          const currentGroup = matchedExercise?.muscleGroup ?? 'Khác';
+          const prevExercise = idx > 0 ? exercises.find((e) => e.id === workoutExercises[idx - 1].exerciseId) : undefined;
+          const prevGroup = idx > 0 ? (prevExercise?.muscleGroup ?? 'Khác') : null;
+          const showGroupDivider = currentGroup !== prevGroup;
+          const style = getMuscleGroupStyle(currentGroup);
+
           return (
-            <WorkoutExerciseCard
-              key={item.exerciseId}
-              exerciseId={item.exerciseId}
-              exerciseName={matchedExercise?.name ?? item.exerciseName}
-              muscleGroup={matchedExercise?.muscleGroup}
-              profiles={profiles}
-              memberStatus={workout.memberStatus}
-              logsByProfile={item.logsByProfile}
-              allLogs={allLogs}
-              currentDate={selectedDate}
-              status={workout.exerciseStatuses?.[item.exerciseId] ?? 'pending'}
-              canMoveUp={idx > 0}
-              canMoveDown={idx < workoutExercises.length - 1}
-              onChangeStatus={(status) =>
-                handleChangeExerciseStatus(item.exerciseId, status)
-              }
-              onMoveUp={() => handleMoveExercise(idx, -1)}
-              onMoveDown={() => handleMoveExercise(idx, 1)}
-              onUpdateLog={(profileId, next) =>
-                void onUpsertLog({
-                  workoutDate: selectedDate,
-                  exerciseId: item.exerciseId,
-                  exerciseName: matchedExercise?.name ?? item.exerciseName,
-                  profileId,
-                  ...next,
-                })
-              }
-              onRemoveExercise={() =>
-                void onRemoveExerciseFromWorkout(selectedDate, item.exerciseId)
-              }
-            />
+            <div key={item.exerciseId} className="space-y-2.5">
+              {showGroupDivider && (
+                <div className="flex items-center gap-2 pt-1">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`} />
+                  <span className={`text-xs font-bold uppercase tracking-wider ${style.headingText}`}>
+                    {currentGroup}
+                  </span>
+                  <div className={`h-px flex-1 border-t ${style.divider}`} />
+                </div>
+              )}
+
+              <WorkoutExerciseCard
+                exerciseId={item.exerciseId}
+                exerciseName={matchedExercise?.name ?? item.exerciseName}
+                muscleGroup={matchedExercise?.muscleGroup}
+                profiles={profiles}
+                memberStatus={workout.memberStatus}
+                logsByProfile={item.logsByProfile}
+                allLogs={allLogs}
+                currentDate={selectedDate}
+                status={workout.exerciseStatuses?.[item.exerciseId] ?? 'pending'}
+                canMoveUp={idx > 0}
+                canMoveDown={idx < workoutExercises.length - 1}
+                onChangeStatus={(status) =>
+                  handleChangeExerciseStatus(item.exerciseId, status)
+                }
+                onMoveUp={() => handleMoveExercise(idx, -1)}
+                onMoveDown={() => handleMoveExercise(idx, 1)}
+                onUpdateLog={(profileId, next) =>
+                  void onUpsertLog({
+                    workoutDate: selectedDate,
+                    exerciseId: item.exerciseId,
+                    exerciseName: matchedExercise?.name ?? item.exerciseName,
+                    profileId,
+                    ...next,
+                  })
+                }
+                onRemoveExercise={() =>
+                  void onRemoveExerciseFromWorkout(selectedDate, item.exerciseId)
+                }
+              />
+            </div>
           );
         })}
 

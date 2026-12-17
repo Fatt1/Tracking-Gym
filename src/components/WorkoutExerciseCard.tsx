@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { getMuscleGroupStyle } from '../constants/muscleGroups';
 import type { ExerciseLog, ExerciseStatus, MemberStatus, Profile } from '../types/gym';
 import { compareWithPreviousLog } from '../utils/comparison';
 
@@ -242,6 +243,7 @@ export function WorkoutExerciseCard({
   onUpdateLog,
   onRemoveExercise,
 }: WorkoutExerciseCardProps) {
+  const groupStyle = getMuscleGroupStyle(muscleGroup);
   const cardBorder =
     status === 'done'
       ? 'border-emerald-300 bg-emerald-50/20'
@@ -250,7 +252,9 @@ export function WorkoutExerciseCard({
         : 'border-slate-200 bg-white';
 
   return (
-    <div className={`rounded-2xl border p-3.5 shadow-xs transition ${cardBorder}`}>
+    <div
+      className={`rounded-2xl border ${groupStyle.cardBorderLeft} p-3.5 shadow-xs transition ${cardBorder}`}
+    >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3
@@ -261,7 +265,10 @@ export function WorkoutExerciseCard({
             {exerciseName}
           </h3>
           {muscleGroup && (
-            <span className="mt-0.5 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+            <span
+              className={`mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${groupStyle.badge}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${groupStyle.dot}`} />
               {muscleGroup}
             </span>
           )}
