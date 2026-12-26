@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Exercise, ExerciseLog, Profile, WorkoutDay } from '../../types/gym';
 import { WorkoutPage } from '../WorkoutPage';
@@ -227,5 +227,56 @@ describe('WorkoutPage', () => {
 
     // ex1 is pending (Ngực), ex2 is done (Ngực) -> 1 remaining for Ngực
     expect(screen.getByText(/Ngực: còn 1 bài/i)).toBeInTheDocument();
+  });
+
+  it('copies current workout exercises, muscle groups, and logs to another date', async () => {
+    const onSaveWorkout = vi.fn().mockResolvedValue(undefined);
+    const onUpsertLog = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <WorkoutPage
+        selectedDate="2026-12-17"
+        onChangeDate={vi.fn()}
+        profiles={profiles}
+        exercises={exercises}
+        workout={workout}
+        allLogs={logs}
+        onSaveWorkout={onSaveWorkout}
+        onUpsertLog={onUpsertLog}
+        onRemoveExerciseFromWorkout={vi.fn()}
+        onQuickCreateExercise={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy buổi tập/i }));
+
+    const dateInput = screen.getByLabelText(/Chọn ngày muốn copy tới/i);
+    fireEvent.change(dateInput, { target: { value: '2026-12-24' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận copy/i }));
+
+    expect(onSaveWorkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: '2026-12-24',
+        muscleGroups: ['Ngực'],
+        exerciseOrder: ['ex1', 'ex2'],
+        exerciseStatuses: { ex1: 'pending', ex2: 'pending' },
+        durationSeconds: 0,
+        timerStartedAt: null,
+      })
+    );
+
+    await waitFor(() => {
+      expect(onUpsertLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workoutDate: '2026-12-24',
+          exerciseId: 'ex1',
+          profileId: 'p1',
+          sets: 3,
+          reps: 10,
+          kg: 60,
+        })
+      );
+    });
   });
 });

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import { DEFAULT_MUSCLE_GROUPS, getMuscleGroupStyle } from '../constants/muscleGroups';
 import type {
   Exercise,
   ExerciseLog,
   ExerciseStatus,
+  MemberStatus,
   Profile,
   WorkoutDay,
 } from '../types/gym';
 import { compareWithPreviousLog } from '../utils/comparison';
 import { formatDateKey, formatDuration } from '../utils/schedule';
+import { CopyWorkoutModal } from '../components/CopyWorkoutModal';
 import { ExerciseCombobox } from '../components/ExerciseCombobox';
 import { WorkoutExerciseCard } from '../components/WorkoutExerciseCard';
 
@@ -45,6 +47,8 @@ export function WorkoutPage({
   const weekday = WEEKDAY_LABELS[dateObj.getDay()];
 
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [copiedToDate, setCopiedToDate] = useState<string | null>(null);
   const isTimerRunning = Boolean(workout.timerStartedAt);
 
   useEffect(() => {
@@ -246,6 +250,45 @@ export function WorkoutPage({
     });
   };
 
+  const handleConfirmCopy = async (targetDate: string) => {
+    const order = workoutExercises.map((w) => w.exerciseId);
+    const resetStatuses: Record<string, ExerciseStatus> = {};
+    for (const id of order) {
+      resetStatuses[id] = 'pending';
+    }
+    const nextMemberStatus: Record<string, MemberStatus> = {};
+    for (const p of profiles) {
+      nextMemberStatus[p.id] = 'workout';
+    }
+
+    await onSaveWorkout({
+      date: targetDate,
+      muscleGroups: [...workout.muscleGroups],
+      memberStatus: nextMemberStatus,
+      exerciseOrder: order,
+      exerciseStatuses: resetStatuses,
+      durationSeconds: 0,
+      timerStartedAt: null,
+      updatedAt: Date.now(),
+    });
+
+    await Promise.all(
+      todayLogs.map((log) =>
+        onUpsertLog({
+          workoutDate: targetDate,
+          exerciseId: log.exerciseId,
+          exerciseName: log.exerciseName,
+          profileId: log.profileId,
+          sets: log.sets,
+          reps: log.reps,
+          kg: log.kg,
+        })
+      )
+    );
+
+    setCopiedToDate(targetDate);
+  };
+
   return (
     <div className="space-y-3.5">
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
@@ -327,8 +370,39 @@ export function WorkoutPage({
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
             )}
+
+            {(workoutExercises.length > 0 || workout.muscleGroups.length > 0) && (
+              <button
+                type="button"
+                aria-label="Copy buổi tập"
+                onClick={() => setCopyModalOpen(true)}
+                className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+            )}
           </div>
         </div>
+
+        {copiedToDate && (
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            <span>
+              Đã copy sang ngày <strong>{copiedToDate.split('-').reverse().join('/')}</strong> ✓
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const target = copiedToDate;
+                setCopiedToDate(null);
+                onChangeDate(target);
+              }}
+              className="font-bold text-emerald-700 underline"
+            >
+              Mở ngày đó →
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           {profiles.map((p) => {
@@ -468,6 +542,13 @@ export function WorkoutPage({
           </div>
         )}
       </div>
+
+      <CopyWorkoutModal
+        isOpen={copyModalOpen}
+        sourceDate={selectedDate}
+        onClose={() => setCopyModalOpen(false)}
+        onConfirmCopy={handleConfirmCopy}
+      />
     </div>
   );
 }
